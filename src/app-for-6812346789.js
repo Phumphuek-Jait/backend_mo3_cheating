@@ -17,7 +17,5 @@ app.use(errorHandler); // ต้องอยู่หลัง routes
 
 const port = Number(process.env.PORT || 3000);
 app.listen(port, () => {
-    console.log(`Final Exam API for ${STUDENT_ID} listening on port 3000`)
-    console.log('Server is already in use. ...');
-    console.log('----------------------------------------------');
+    console.log(`Final Exam API for ${STUDENT_ID} listening on port ${port}`);
 });

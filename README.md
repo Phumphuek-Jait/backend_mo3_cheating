@@ -10,8 +10,8 @@
 2. [ติดตั้งและตั้งค่าฐานข้อมูล](#ขั้นที่-1-ติดตั้งและตั้งค่าฐานข้อมูล)
 3. [ดึง Prisma schema จาก DB](#ขั้นที่-2-ดึง-prisma-schema-จาก-db)
 4. [ตัวอย่างข้อสอบ: API students](#ขั้นที่-3-อ่านโจทย์ตัวอย่าง)
-5. [แก้ model, validation และ service](#ขั้นที่-4-แก้-model-ที่ใช้)
-6. [ตั้ง URL และทดสอบ](#ขั้นที่-8-ตั้ง-url-ของ-api)
+5. [แก้ model, validation และ service](#ขั้นที่-4-ก๊อปต้นแบบเป็นไฟล์-students-ก่อน)
+6. [ตั้ง URL และทดสอบ](#ขั้นที่-8-ต่อไฟล์-route-ที่ก๊อปเข้า-app)
 7. [ถ้าต้องทำสอง API หรือสองตาราง](#two-apis)
 8. [ตัวอย่างเพิ่ม filter และ relation](#ตัวอย่างเพิ่มเติม)
 9. [datatype, error และเช็กลิสต์](#datatype-ที่พบบ่อย)
@@ -115,7 +115,7 @@ npm run generate
 model students {
   id       Int      @id @default(autoincrement())
   name     String   @db.VarChar(100)
-  joinedAt DateTime @map("joined_at")
+  joined_at DateTime @db.DateTime(0)
 }
 ```
 
@@ -123,7 +123,7 @@ model students {
 
 1. `GET /api/students` — แสดงนักเรียน ค้น `name` ได้ แบ่งหน้าด้วย `page` และ `limit`
 2. `GET /api/students/:id` — แสดงหนึ่งคน ถ้าไม่พบตอบ `404`
-3. `POST /api/students` — รับ `name` กับ `joinedAt` ตรวจ input ก่อนสร้าง
+3. `POST /api/students` — รับ `name` กับ `joined_at` ตรวจ input ก่อนสร้าง
 4. `PUT`, `PATCH`, `DELETE /api/students/:id` — ตรวจว่ามี ID ก่อนแก้หรือลบ
 
 เพื่อให้ทำตามได้ ตัวอย่างต่อไปเป็น API นี้โดยเฉพาะ ถ้าข้อสอบไม่มีบาง endpoint ให้ลบ route ที่ไม่ได้ใช้ ถ้าโจทย์กำหนด response, field, ข้อจำกัด หรือ status อื่น ให้เปลี่ยนตามโจทย์
@@ -187,10 +187,10 @@ export const idParamsSchema = z.strictObject({
     .pipe(z.number().int().max(2147483647)),
 });
 
-// POST และ PUT: ต้องส่ง name และ joinedAt ให้ครบ
+// POST และ PUT: ต้องส่ง name และ joined_at ให้ครบ
 export const createRecordSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
-  joinedAt: isoDateTime,
+  joined_at: isoDateTime,
 });
 
 // PATCH: ส่งแค่ field ที่ต้องการแก้ แต่ห้ามส่ง object ว่าง
@@ -206,7 +206,7 @@ export const listRecordsQuerySchema = z.strictObject({
 อธิบายทีละบรรทัดที่สำคัญ:
 
 - `name` ต้องเป็นข้อความ หลังตัดช่องว่างแล้วต้องมี 1–100 ตัว
-- `joinedAt: isoDateTime` ใช้ helper ที่ import มาจาก [datatype-examples.js](src/schemas/datatype-examples.js#L28) เพื่อรับ ISO string ที่มี timezone และแปลงเป็น `Date` ก่อนเข้า Prisma
+- `joined_at: isoDateTime` ใช้ helper ที่ import มาจาก [datatype-examples.js](src/schemas/datatype-examples.js#L28) เพื่อรับ ISO string ที่มี timezone และแปลงเป็น `Date` ก่อนเข้า Prisma
 - `paginationFields` คือ page เริ่ม 1 และ limit เริ่ม 10 สูงสุด 50 จาก [common-schema.js](src/schemas/common-schema.js#L15) เปลี่ยนเมื่อโจทย์กำหนดต่างกัน
 - ไม่ต้อง import datatype ทุกตัวมาใช้ใน schema เลือกตาม field ที่โจทย์กำหนด และใส่ชื่อ helper ใน field จึงจะทำงาน
 
@@ -258,7 +258,7 @@ export async function listRecords({ page, limit, name }) {
   const [data, totalItems] = await prisma.$transaction([
     model.findMany({
       where,
-      select: { id: true, name: true, joinedAt: true },
+      select: { id: true, name: true, joined_at: true },
       orderBy: { id: 'asc' },
       skip: (page - 1) * limit,
       take: limit,
@@ -363,7 +363,7 @@ Invoke-RestMethod 'http://localhost:3000/api/students?page=1&limit=10&name=Ali'
 ```powershell
 $body = @{
   name = 'Alice'
-  joinedAt = '2026-12-06T07:00:00+07:00'
+  joined_at = '2026-12-06T07:00:00+07:00'
 } | ConvertTo-Json
 Invoke-RestMethod -Method Post -Uri 'http://localhost:3000/api/students' -ContentType 'application/json' -Body $body
 ```
