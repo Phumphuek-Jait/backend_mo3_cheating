@@ -17,7 +17,7 @@
 | ตั้ง database | [.env.example](.env.example#L1), [config](src/configs/prisma-client.js#L1) |
 | ดู schema หลัง pull | [prisma/schema.prisma](prisma/schema.prisma#L1) |
 | เลือก Prisma model | [example-model-binding.js](src/services/example-model-binding.js#L4) |
-| ตรวจ body/query | [sample-zod-schema.js](src/schemas/sample-zod-schema.js#L21) |
+| ตรวจ body/query | [sample-zod-schema.js](src/schemas/sample-zod-schema.js#L22) |
 | query และ CRUD | [example-service.js](src/services/example-service.js#L15) |
 | endpoints | [sample-route.js](src/routes/sample-route.js#L22) |
 | ต่อ route กับ URL | [app-for-6812346789.js](src/app-for-6812346789.js#L1) |
@@ -115,7 +115,7 @@ model: db.students,
 
 ## 5. เปลี่ยน validation ทีละ field
 
-เปิด `record-schema.js` ที่ก๊อปจาก [sample-zod-schema.js](src/schemas/sample-zod-schema.js#L21):
+เปิด `record-schema.js` ที่ก๊อปจาก [sample-zod-schema.js](src/schemas/sample-zod-schema.js#L22):
 
 - `createRecordSchema` = body ของ POST และ PUT ตัวอย่าง
 - `updateRecordSchema` = PATCH แบบส่งบาง field ห้าม object ว่าง
@@ -160,6 +160,24 @@ joined_at: isoDateTime,
 ```
 
 เปลี่ยนชื่อ field และรูปแบบวันที่ตามโจทย์ BigInt ID ต้องระวัง safe integer และ response เป็น string; ตัวอย่าง decimal รับ string และมีขอบเขตเฉพาะ Decimal(10,2) ห้ามสมมติว่าใช้ได้กับทุก schema
+
+### ตัวอย่าง string และ date: เพิ่มลง field ไหน?
+
+เปิด [ตัวอย่าง string/date](src/schemas/string-date-examples.js#L1): เป็น **ตัวช่วยตัวอย่าง ไม่ได้บังคับใช้กับ API โดยอัตโนมัติ** ใน `record-schema.js` ที่ก๊อปจากต้นแบบ import เตรียมไว้แล้ว ให้เลือกใช้ใน `createRecordSchema` สำหรับ body หรือ `listRecordsQuerySchema` สำหรับ query และเปลี่ยนชื่อ field ให้ตรง schema/โจทย์
+
+| ถ้าโจทย์กำหนด | ตัวอย่างที่ใส่ใน schema | ความหมาย |
+|---|---|---|
+| ชื่อตัดช่องว่างแล้ว 2–100 ตัว | `name: nameExample` | `trim`, `min`, `max` |
+| อีเมล | `email: emailExample` | ตรวจรูปแบบ email และความยาว; ไม่ตรวจว่ามี email จริง |
+| รหัสภาษาอังกฤษตัวใหญ่ 3 ตัว | `code: codeExample` | regex `^[A-Z]{3}$` |
+| URL HTTP(S) | `website: urlExample` | ตรวจ URL และ protocol |
+| ไม่ส่งได้ / รับ null | `note: optionalTextExample` / `note: nullableTextExample` | undefined กับ null ต่างกัน |
+| วันที่เท่านั้น | `date: dateOnlyExample` | รับ `YYYY-MM-DD` แล้วแปลง Date เที่ยงคืน UTC |
+| วันเวลา + timezone | `createdAt: dateTimeExample` | รับเช่น `2026-12-07T07:00:00+07:00` แปลงเป็น Date |
+
+ตัวอย่างกฎวันที่หลาย field: หากโจทย์มี `start` และ `end` เป็นวันที่และกำหนด **end ต้องหลัง start** ให้ดู `dateRangeExample` ในไฟล์ตัวอย่าง ซึ่งใช้ `.refine(...)` และระบุ error ที่ `end` หากต้องรวมเข้ากับ schema ที่มี fields อื่น ให้ใส่ rule ที่ object schema ของตารางนั้นเอง; อย่าใช้ชื่อ field เหล่านี้ถ้า schema จริงไม่มี
+
+ตัวอย่างวันที่เป็น policy UTC สำหรับฝึก ไม่ได้แปลว่าทุกข้อสอบใช้ timezone นี้; เปลี่ยนให้ตรงโจทย์ และอย่าใช้ `z.date()` รับ JSON string โดยตรงเพราะ `z.date()` ต้องการ JavaScript `Date` object
 
 ## 6. ปรับ query ใน service ทีละส่วน
 

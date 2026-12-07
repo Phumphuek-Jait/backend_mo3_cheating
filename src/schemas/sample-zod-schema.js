@@ -3,6 +3,7 @@
 // เปลี่ยน field ใน createRecordSchema และ listRecordsQuerySchema ให้ตรงโจทย์
 // datatype helpers import ไว้แล้ว แต่ต้องใส่ชื่อ helper ใน field ที่ต้องการจึงทำงาน
 import { z } from 'zod';
+import { nameExample, emailExample, codeExample, urlExample, optionalTextExample, nullableTextExample, dateOnlyExample, dateTimeExample, dateRangeExample } from './string-date-examples.js';
 // เตรียม datatype ที่พบบ่อยไว้แล้ว เลือกใช้ให้ตรง field/โจทย์
 import { queryInteger, queryBoolean, bodyInteger, bodyBoolean, decimal10_2, isoDateTime, isoDateOnly, base64Bytes } from './datatype-examples.js';
 import {
