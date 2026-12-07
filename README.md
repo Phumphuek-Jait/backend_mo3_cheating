@@ -12,16 +12,46 @@
 4. เปลี่ยน **import → model → validation → query → URL** ทีละจุด
 5. ทดสอบผลและ error ตามโจทย์
 
-| งาน | ไฟล์ต้นแบบ / จุดที่ดู |
+### ตารางนี้ใช้ยังไง?
+
+ตารางนี้คือ **แผนที่ไฟล์** ไม่ใช่รายการที่ต้องแก้ทุกไฟล์ ในการทำ API หนึ่งตาราง ให้ก๊อปต้นแบบ 4 ไฟล์ในกลุ่มแรก แล้วแก้ไฟล์ก๊อป ส่วนไฟล์กลางใช้ร่วมกันได้ ขั้นตอนก๊อปและเปลี่ยน import อยู่ในข้อ 2–3
+
+#### 1) ต้นแบบ: ก๊อปก่อน แล้วแก้ไฟล์ก๊อป
+
+| ไฟล์ต้นแบบ | หน้าที่ | แก้อะไรในไฟล์ที่ก๊อป |
+|---|---|---|
+| [example-model-binding.js](src/services/example-model-binding.js#L4) | เลือก model ที่จะ query | เปลี่ยน `db.products` เป็น model จาก schema จริง |
+| [sample-zod-schema.js](src/schemas/sample-zod-schema.js#L22) | ตรวจ body และ query | เปลี่ยน field และกฎ เช่น ชื่อห้ามว่าง หรือค่าต้องมากกว่า 18 |
+| [example-service.js](src/services/example-service.js#L15) | เขียนคำสั่ง Prisma | เปลี่ยน `where`, `select`, relation และเงื่อนไขก่อน create/update/delete |
+| [sample-route.js](src/routes/sample-route.js#L22) | รับ request และเรียก schema/service | เปลี่ยน import ไปยังไฟล์ที่ก๊อป แล้วเก็บ endpoint ที่โจทย์สั่ง |
+
+ตัวอย่างสมมติ: ถ้าตารางชื่อ `students` อาจก๊อป 4 ไฟล์เป็น `student-binding.js`, `student-schema.js`, `student-service.js`, `student-route.js` แต่ **ไม่ใช่ชื่อที่รู้แล้วว่าจะออกสอบ** ชื่อจริงให้ดูโจทย์และ schema
+
+#### 2) ไฟล์กลาง: ใช้ร่วมกัน ไม่ต้องก๊อปซ้ำทุกตาราง
+
+| ไฟล์ | ใช้ทำอะไร / ต้องแก้เมื่อไร |
 |---|---|
-| ตั้ง database | [.env.example](.env.example#L1), [config](src/configs/prisma-client.js#L1) |
-| ดู schema หลัง pull | [prisma/schema.prisma](prisma/schema.prisma#L1) |
-| เลือก Prisma model | [example-model-binding.js](src/services/example-model-binding.js#L4) |
-| ตรวจ body/query | [sample-zod-schema.js](src/schemas/sample-zod-schema.js#L22) |
-| query และ CRUD | [example-service.js](src/services/example-service.js#L15) |
-| endpoints | [sample-route.js](src/routes/sample-route.js#L22) |
-| ต่อ route กับ URL | [app-for-6812346789.js](src/app-for-6812346789.js#L1) |
-| response / error | [api-response.js](src/routes/api-response.js#L3), [error-handler.js](src/middlewares/error-handler.js#L18) |
+| [common-schema.js](src/schemas/common-schema.js#L1) | ตัวตรวจ ID, ราคา และ pagination; ถ้ากฎแต่ละตารางต่างกันให้ทำ validator แยกใน schema ของตาราง |
+| [datatype-examples.js](src/schemas/datatype-examples.js#L1), [string-date-examples.js](src/schemas/string-date-examples.js#L1) | ตัวช่วย Zod ตัวอย่าง; เลือกใช้ให้ตรงโจทย์ ตัวช่วยไม่ทำงานเอง |
+| [validate.js](src/middlewares/validate.js#L3) | เรียก Zod ตรวจ request และเก็บค่าที่ผ่านใน `res.locals.input` |
+| [error-handler.js](src/middlewares/error-handler.js#L18) | แปลง error เป็น response; เปลี่ยน status/message เมื่อโจทย์กำหนดต่างกัน |
+| [api-response.js](src/routes/api-response.js#L3) | จัดรูปแบบ response สำเร็จ; ปรับตามโจทย์ |
+| [model-helpers.js](src/services/model-helpers.js#L1), [example-model-existence-checks.js](src/services/example-model-existence-checks.js#L1) | ตัวอย่างตรวจว่ามีข้อมูล/ตรวจหลายค่า; helper ชื่อ `example-*` บางตัวผูกกับ field ตัวอย่าง ต้องอ่านก่อนใช้ |
+| [json-response.js](src/utils/json-response.js#L1) | ตัวช่วย BigInt/bytes; app มี BigInt replacer แล้ว ส่วน bytes ต้องเลือกแปลงเอง |
+
+#### 3) ไฟล์ตั้งค่าและตัวอย่างเพิ่มเติม
+
+| ไฟล์ | ใช้ทำอะไร |
+|---|---|
+| [.env.example](.env.example#L1), [prisma7.config.ts](prisma7.config.ts#L1), [prisma-client.js](src/configs/prisma-client.js#L1) | ตั้ง DB และ Prisma client; `.env` ตัวจริงเป็นความลับ |
+| [schema.prisma](prisma/schema.prisma#L1) | เปิดดู model หลัง `db pull` — starter เดิมยังไม่มี model |
+| [app-for-6812346789.js](src/app-for-6812346789.js#L1) | ต่อ router กับ URL และตั้งรหัสนักศึกษา |
+| [example-model-related-schema.js](src/schemas/example-model-related-schema.js#L1), [example-model-bulk-check-schema.js](src/schemas/example-model-bulk-check-schema.js#L1) | ตัวอย่างเพิ่มเติมสำหรับ relation และ array; เลือกใช้เมื่อโจทย์ต้องการ ไม่ใช่ไฟล์บังคับ |
+| [package.json](package.json#L1), [examples/students](examples/students/), [test](test/) | คำสั่ง/แพ็กเกจ, ตัวอย่างสมมติ และเทสต์; อาจต้องปรับเทสต์หลังเปลี่ยน schema |
+
+**การทำงานจากต้นจนจบ:** request เข้า `route` → `validate` ใช้ schema ตรวจ input → route ส่งข้อมูลที่ผ่านแล้วไป `service` → service ใช้ Prisma ติดต่อ DB → `apiResponse` ส่งผล หรือ error handler ส่ง error
+
+> ตารางนี้รวมไฟล์ที่ใช้และตัวอย่างในโปรเจกต์ ไม่ใช่รายการรับประกันว่าครอบคลุมทุกโจทย์สอบ อาจต้องเขียนเพิ่มตาม schema และข้อกำหนดจริง
 
 ลิงก์เป็น relative path; `#Lเลขบรรทัด` ใช้ชี้บรรทัดบน GitHub ส่วนโปรแกรมอื่นอาจเปิดได้เพียงไฟล์
 
