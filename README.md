@@ -177,6 +177,16 @@ joined_at: isoDateTime,
 
 ตัวอย่างกฎวันที่หลาย field: หากโจทย์มี `start` และ `end` เป็นวันที่และกำหนด **end ต้องหลัง start** ให้ดู `dateRangeExample` ในไฟล์ตัวอย่าง ซึ่งใช้ `.refine(...)` และระบุ error ที่ `end` หากต้องรวมเข้ากับ schema ที่มี fields อื่น ให้ใส่ rule ที่ object schema ของตารางนั้นเอง; อย่าใช้ชื่อ field เหล่านี้ถ้า schema จริงไม่มี
 
+**ถ้าอาจารย์ให้กฎไม่ตรงตัวอย่าง ให้แก้แบบนี้:** สมมติโจทย์บอกว่า field `name` ต้องยาว 3–50 ตัว ใน `record-schema.js` ที่ก๊อปมา ให้หา `name: nameExample` (หรือ `name` เดิมใน `createRecordSchema`) แล้วเปลี่ยนเฉพาะบรรทัดนั้นเป็น:
+
+```js
+name: z.string().trim().min(3).max(50),
+```
+
+`z` มาจาก `import { z } from 'zod';` ส่วน `nameExample` เป็นชื่อที่เราเขียนเอง **ไม่ใช่** `z.nameExample`. หากใช้ helper ต้องมี `import { nameExample } from './string-date-examples.js';` ต้นแบบใน repo นี้เตรียม import ไว้แล้ว แต่ไฟล์ schema ที่สร้างเองต้อง import ให้ตรง path และต้องมีไฟล์ helper อยู่จริง. หากใช้ starter ในห้องสอบที่ไม่มี helper ให้เขียน `z.string()...` ตรง ๆ หรือทำตามกติกาวัสดุที่อาจารย์อนุญาต
+
+สมมติโจทย์บอกให้วันที่เริ่มและสิ้นสุดเท่ากันได้: `dateRangeExample` เดิมใช้ `>` จึง **ไม่ตรงโจทย์** ให้เขียน `.refine(...)` ใน schema ของตารางนั้นโดยเปรียบเทียบ `end >= start` และตรวจชนิดวันที่ให้ถูกก่อนเปรียบเทียบ อย่าแก้ helper ส่วนกลางถ้ามีตารางอื่นใช้กฎเดิมอยู่
+
 ตัวอย่างวันที่เป็น policy UTC สำหรับฝึก ไม่ได้แปลว่าทุกข้อสอบใช้ timezone นี้; เปลี่ยนให้ตรงโจทย์ และอย่าใช้ `z.date()` รับ JSON string โดยตรงเพราะ `z.date()` ต้องการ JavaScript `Date` object
 
 ## 6. ปรับ query ใน service ทีละส่วน
