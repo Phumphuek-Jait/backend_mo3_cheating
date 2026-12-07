@@ -271,79 +271,84 @@ import {
 
 เมื่อเรียก `/api/students/12`, `"12"` จาก URL จะผ่าน validation แล้วเป็นเลข `12` ก่อนส่ง Prisma ถ้าอีกตารางใช้ BigInt/UUID ให้เขียน ID schema ของตารางนั้นเอง ไม่ใช้ตัว Int นี้โดยอัตโนมัติ
 
-## ขั้นที่ 7: แก้ service ให้ใช้ students
+## ขั้นที่ 7: แก้เฉพาะจุดใน service ที่ก๊อป
 
-เปิดไฟล์ก๊อป **`src/services/student-service.js`** (ต้นแบบมาจาก [example-service.js](src/services/example-service.js#L1)) แล้วแทนที่เนื้อหาทั้งไฟล์ด้วยโค้ดนี้:
+เปิด `src/services/student-service.js` ที่ก๊อปมา ต้นฉบับคือ [example-service.js](src/services/example-service.js#L1) **ไม่ต้องลบทั้งไฟล์** ให้แก้ตามจุดด้านล่างทีละข้อ
 
-<!-- student-service -->
+### 7.1 เปลี่ยน binding
+
+หา:
+
 ```js
-import { prisma } from '../configs/prisma-client.js';
-import { AppError } from '../middlewares/error-handler.js';
-import { getExampleModels } from './student-binding.js';
-
-const { model } = getExampleModels(prisma);
-
-// GET /api/students
-export async function listRecords({ page, limit, name }) {
-  const where = {};
-  if (name !== undefined) {
-    where.name = { contains: name };
-  }
-
-  const [data, totalItems] = await prisma.$transaction([
-    model.findMany({
-      where,
-      select: { id: true, name: true, joined_at: true },
-      orderBy: { id: 'asc' },
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-    model.count({ where }),
-  ]);
-
-  return { data, pagination: { page, limit, totalItems } };
-}
-
-// ใช้ทั้งตอน GET หนึ่งรายการและตรวจว่ามีก่อนแก้/ลบ
-export async function getRecord(id) {
-  const record = await model.findUnique({ where: { id } });
-  if (!record) {
-    throw new AppError(404, 'Student not found', 'NOT_FOUND');
-  }
-  return record;
-}
-
-// POST /api/students
-export async function createRecord(data) {
-  return model.create({ data });
-}
-
-// PUT/PATCH /api/students/:id
-export async function updateRecord(id, data) {
-  await getRecord(id);
-  return model.update({ where: { id }, data });
-}
-
-// DELETE /api/students/:id
-export async function deleteRecord(id) {
-  await getRecord(id);
-  return model.delete({ where: { id } });
-}
+import { getExampleModels } from './example-model-binding.js';
 ```
 
-อ่านโค้ดนี้แบบสั้น ๆ:
+เปลี่ยนเป็น:
 
-1. `model` คือ `prisma.students` ที่เลือกในขั้น 4
-2. `where` คือเงื่อนไขค้นหา ถ้าไม่ส่ง name จะไม่กรองชื่อ
-3. `findMany` ดึงรายการ; `count` นับจำนวนโดยใช้ `where` เดียวกัน
-4. `(page - 1) * limit` คือจำนวนรายการที่ข้าม; `take` คือจำนวนที่ดึง
-5. `getRecord` ตรวจว่า ID มีอยู่; update/delete เรียกก่อนเขียน DB
+```js
+import { getExampleModels } from './student-binding.js';
+```
 
-`select`, `where`, `orderBy` และ `data` ต้องใช้ field จาก schema ที่ pull มา ถ้าตารางข้อสอบชื่ออื่น ให้เปลี่ยนตามนั้น
+หา `const { model, relatedModel } = getExampleModels(prisma);` เปลี่ยนเป็น `const { model } = getExampleModels(prisma);` เพราะ students ในตัวอย่างไม่มี brand ส่วน import อื่นที่ไม่ได้ใช้เก็บไว้ได้
 
-### ทำไมไม่ตรวจชื่อซ้ำก่อน create ในตัวอย่างนี้?
+### 7.2 เลือก field ที่ส่งกลับ
 
-เพราะโจทย์สมมติด้านบน **ไม่ได้บอกว่าห้ามชื่อซ้ำ** หากโจทย์จริงกำหนดให้ตรวจ ให้เพิ่มตัวอย่างนี้ก่อน `model.create`:
+หา `const listSelect = { ... }` ที่ [ต้นแบบบรรทัดนี้](src/services/example-service.js#L15) แล้วเปลี่ยน **เฉพาะ object นี้** เป็น:
+
+```js
+const listSelect = {
+  id: true,
+  name: true,
+  joined_at: true,
+};
+```
+
+ลบ `sku`, `price`, `color` และ `brand` ออกจาก object เพราะไม่มีใน schema สมมติ
+
+### 7.3 เปลี่ยนเงื่อนไขค้นหาใน `listRecords`
+
+ใน [listRecords ต้นแบบ](src/services/example-service.js#L26):
+
+1. เปลี่ยนบรรทัด destructure `query` ที่มี `color`, `brandId` ฯลฯ เป็น:
+
+```js
+const { page, limit, name } = query;
+```
+
+2. เก็บ `const where = {};` และ `if (name !== undefined) where.name = { contains: name };` ไว้ **ลบเฉพาะ** เงื่อนไข color, category, brandId และ block minPrice/maxPrice เพราะ students ไม่มี field เหล่านั้น
+3. เปลี่ยน block `const orderBy = ...` เป็น:
+
+```js
+const orderBy = { id: 'asc' };
+```
+
+4. เก็บ `$transaction`, `model.findMany`, `model.count`, `skip`, `take` และ object ที่ return เดิมไว้ได้ เพราะใช้ field ที่ปรับแล้ว โดย `listSelect` มาจากข้อ 7.2
+
+### 7.4 เอา relation brand ออกจาก `getRecord`
+
+ใน [getRecord ต้นแบบ](src/services/example-service.js#L74) หา `model.findUnique(...)` ที่มี `include: { brand: ... }` แล้วเปลี่ยน **เฉพาะคำสั่งค้นหา** เป็น:
+
+```js
+const product = await model.findUnique({ where: { id } });
+```
+
+เก็บ `if (!product)` กับ `return product` ไว้ได้; เปลี่ยนข้อความ `Product not found` เป็น `Student not found` หากโจทย์กำหนด
+
+### 7.5 เปลี่ยนการตรวจใน create/update/delete
+
+ใน [createRecord ต้นแบบ](src/services/example-service.js#L88) ลบ 2 บรรทัดที่ตรวจ `relatedModel` และ `data.sku` แล้วเก็บ:
+
+```js
+return model.create({ data });
+```
+
+ใน [updateRecord ต้นแบบ](src/services/example-service.js#L95) เก็บ `await requireExampleRecord(model, id);` และ `return model.update({ where: { id }, data });` แต่ลบ 2 บรรทัด `if` ที่ตรวจ `data.brandId` และ `data.sku` ส่วน [deleteRecord](src/services/example-service.js#L102) คงเดิมได้ เพราะตรวจ record ก่อนลบอยู่แล้ว
+
+> `requireExampleRecord` ใน [existence checks](src/services/example-model-existence-checks.js#L4) ใช้ field `id` และข้อความ `Product not found` ตัวอย่างนี้จึงใช้ได้กับ students ที่มี `id` แต่ถ้าโจทย์กำหนดชื่อ field หรือข้อความต่างกัน ให้สร้าง helper ของตารางนั้นหรือแก้การตรวจใน service ที่ก๊อป อย่าแก้ helper ส่วนกลางจนกระทบตารางอื่น
+
+### ถ้าโจทย์สั่งให้ตรวจชื่อซ้ำก่อน create
+
+เพิ่มใน `createRecord` **ก่อน** `return model.create({ data })`:
 
 ```js
 const existing = await model.findFirst({ where: { name: data.name } });
@@ -352,7 +357,7 @@ if (existing) {
 }
 ```
 
-หากต้องรับประกันว่าข้อมูลไม่ซ้ำเมื่อมีหลาย request พร้อมกัน ต้องอาศัย unique constraint ที่ DB กำหนดไว้และจับ Prisma error ด้วย การเช็กล่วงหน้าอย่างเดียวไม่พอ อย่าเปลี่ยน constraint ใน DB สอบถ้าโจทย์ไม่ได้สั่ง
+โจทย์สมมติยังไม่ได้สั่งห้ามชื่อซ้ำจึงไม่ต้องเพิ่ม การเช็กล่วงหน้าอย่างเดียวไม่รับประกันกรณี request พร้อมกัน: หากโจทย์กำหนด unique ต้องมี constraint ใน database และจัดการ Prisma error ด้วย
 
 ## ขั้นที่ 8: ต่อไฟล์ route ที่ก๊อปเข้า app
 
