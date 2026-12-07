@@ -4,6 +4,14 @@
 
 เป้าหมายคือรักษาไฟล์ต้นแบบไว้: **ก๊อปไฟล์ต้นแบบไปตั้งชื่อของตาราง แล้วแก้เฉพาะจุดในไฟล์ที่ก๊อป** ไม่ต้องลบโค้ดทั้งไฟล์เพื่อวางใหม่
 
+## คู่มือรายละเอียดตามหัวข้อ
+
+- [Zod: string, number, date และวิธีใช้ helpers](docs/validation.md)
+- [Prisma: CRUD, filtering, pagination, relations และ existence checks](docs/prisma.md)
+- [Express: route, API response, status และวิธีทดสอบ](docs/express-errors.md)
+
+README ด้านล่างเป็นทางเดินหลัก ส่วนคู่มือแยกใช้เปิดหากเจอโจทย์เฉพาะ ตัวอย่างเป็นแนวทาง ไม่สามารถรับประกันข้อสอบที่ยังไม่ออกได้
+
 ## เส้นทางสั้น ๆ
 
 1. ตั้ง database → `npm run db:pull` → `npm run generate`
