@@ -210,6 +210,41 @@ export const listRecordsQuerySchema = z.strictObject({
 - `paginationFields` คือ page เริ่ม 1 และ limit เริ่ม 10 สูงสุด 50 จาก [common-schema.js](src/schemas/common-schema.js#L15) เปลี่ยนเมื่อโจทย์กำหนดต่างกัน
 - ไม่ต้อง import datatype ทุกตัวมาใช้ใน schema เลือกตาม field ที่โจทย์กำหนด และใส่ชื่อ helper ใน field จึงจะทำงาน
 
+### ถ้าโจทย์กำหนดค่า >, >= หรือความยาว ต้องเขียนตรงไหน?
+
+เขียนเงื่อนไขใน **schema ของตารางที่ก๊อป** เช่น `student-schema.js` ภายใน `createRecordSchema` สำหรับ body หรือ `listRecordsQuerySchema` สำหรับ query. ตัวต้นแบบอยู่ที่ [sample-zod-schema.js](src/schemas/sample-zod-schema.js#L21)
+
+สมมติ schema และโจทย์มี field `age Int` แล้วโจทย์สั่ง “age ต้องมากกว่า 18 และไม่เกิน 60” ให้เพิ่มใน `createRecordSchema`:
+
+```js
+age: z.number().int().gt(18).lte(60),
+```
+
+ส่ง `{ "age": 19 }` ผ่าน; `18`, `61`, `"19"` ไม่ผ่าน (ใน body ตัวอย่างนี้ต้องส่ง **เลข** ไม่ใช่ string) และต้องเพิ่ม field `age` ใน Prisma model จริงด้วย ถ้าโจทย์ไม่ได้บังคับส่งให้ต่อ `.optional()`
+
+| โจทย์บอก | เขียน Zod | ผ่าน |
+|---|---|---|
+| มากกว่า 18 | `z.number().gt(18)` | 18.1 ผ่าน แต่ 18 ไม่ผ่าน |
+| ตั้งแต่ 18 ขึ้นไป | `z.number().gte(18)` หรือ `.min(18)` | 18 ผ่าน |
+| น้อยกว่า 60 | `z.number().lt(60)` | 60 ไม่ผ่าน |
+| ไม่เกิน 60 | `z.number().lte(60)` หรือ `.max(60)` | 60 ผ่าน |
+| จำนวนเต็ม 0 ขึ้นไป | `z.number().int().min(0)` | 0 ผ่าน; -1 และ 1.5 ไม่ผ่าน |
+| ชื่อ 2–100 ตัว | `z.string().trim().min(2).max(100)` | ตัดช่องว่างแล้วตรวจความยาว |
+| ไม่ส่งได้ | `z.string().optional()` | ไม่ส่งได้ แต่ null ไม่ผ่าน |
+| ส่ง null ได้ | `z.string().nullable()` | null ได้; ไม่ส่งไม่ได้ |
+
+**ระวัง:** `.min()` / `.max()` ของ string ตรวจความยาว แต่ของ number ตรวจค่าตัวเลข; `.gt()` กับ `.gte()` ต่างกันที่รวมค่าขอบหรือไม่
+
+ถ้าค่าส่งมาใน URL query เช่น `?age=19` จะเป็น string ให้ตรวจและแปลงก่อน เช่น:
+
+```js
+age: z.string().regex(/^[0-9]+$/)
+  .transform(Number)
+  .pipe(z.number().int().gt(18).lte(60)).optional(),
+```
+
+นี่คือ **ตรวจ input** ว่ารับค่าได้หรือไม่ ถ้าโจทย์ยังสั่งให้ค้นข้อมูล age ตรงค่านี้ ต้องเพิ่มเงื่อนไขใน `where` ของ service อีกขั้นด้วย; validation ไม่ได้กรองฐานข้อมูลเอง
+
 ## ขั้นที่ 6: ให้ route ใช้ schema และ service ของ students
 
 เปิด **`src/routes/student-route.js` ที่ก๊อปในขั้น 4** แล้วแก้ import ต่อไปนี้ทีละจุด:
@@ -373,128 +408,28 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:3000/api/students' -Conten
 ลองกรณีผิดด้วย: ชื่อว่าง, วันที่ผิด, `page=0`, ID ไม่ใช่เลข, ID ไม่มีใน DB — ดูว่า API ไม่บันทึกข้อมูลผิดและตอบ status ตามโจทย์ การ POST/PUT/PATCH/DELETE เปลี่ยนข้อมูลจริง จึงทดสอบเฉพาะข้อมูล/ฐานที่ได้รับอนุญาต
 
 <a id="two-apis"></a>
-## ถ้าต้องทำสอง API ต้องทำอย่างไร?
+## ถ้าต้องทำสอง API
 
-คำว่า “สอง API” อาจหมายถึง 2 แบบ ให้ดูข้อสอบก่อนว่าตรงแบบไหน:
+**ตารางเดียวกัน:** ถ้าโจทย์ให้ `GET /api/students` และ `POST /api/students` ใช้ `student-route.js`, `student-service.js` และ `student-schema.js` ชุดเดียวตามขั้น 4–8 ได้เลย ลบ endpoint อื่นที่โจทย์ไม่ต้องการ
 
-### แบบ A: สอง endpoint ของตารางเดียว
+**สองตาราง:** ถ้าโจทย์ให้ `/api/students` และ `/api/courses` ให้ทำชุด students ตามขั้น 4–8 ก่อน แล้วทำชุด courses เพิ่ม:
 
-ตัวอย่าง:
-
-```text
-GET  /api/students   ดูนักเรียนทั้งหมด
-POST /api/students   เพิ่มนักเรียน
-```
-
-ทั้งสอง endpoint ใช้ตาราง `students` เดียวกัน จึงใช้ **route, service และ schema ชุดเดียวกัน** ได้เลย: ให้ก๊อป [sample-route.js](src/routes/sample-route.js#L22) เป็น `student-route.js` ตามขั้น 4–6 ซึ่งมีทั้ง `router.get('/')` และ `router.post('/')` อยู่แล้ว
-
-หลังทำตัวอย่าง students ในขั้น 4–8:
-
-- `GET /api/students` จะเข้า `router.get('/')`
-- `POST /api/students` จะเข้า `router.post('/')`
-- หากโจทย์สั่งแค่สอง endpoint ให้ลบหรือปิด routes GET `/:id`, PUT, PATCH, DELETE ที่ไม่ได้สั่ง และลบส่วน service/schema ที่ไม่ใช้ตามความเหมาะสม
-
-ไม่ต้องก๊อปชุดไฟล์ใหม่เพียงเพราะ HTTP method ต่างกัน
-
-### แบบ B: สองตาราง เช่น students และ courses
-
-สมมติข้อสอบให้ `GET /api/students` และ `GET /api/courses` โดย schema ที่ pull มี model `students` และ `courses` จริง แต่ละตารางอาจมี field และ validation ต่างกัน จึงแยกไฟล์ 2 ชุด:
-
-```text
-src/routes/student-route.js       src/routes/course-route.js
-src/services/student-service.js   src/services/course-service.js
-src/services/student-binding.js   src/services/course-binding.js
-src/schemas/student-schema.js     src/schemas/course-schema.js
-```
-
-ส่วน `api-response.js`, `validate.js`, `error-handler.js`, `datatype-examples.js` และ Prisma client ใช้ร่วมกันได้ ไม่ต้องก๊อปซ้ำ แต่ **อย่าแก้กฎในไฟล์ส่วนกลางให้เข้ากับตารางหนึ่งจนทำให้อีกตารางพัง** เช่น ID ตารางหนึ่งเป็น Int แต่อีกตารางเป็น BigInt ให้สร้าง ID schema แยกสำหรับแต่ละตาราง
-
-#### B1. สร้างไฟล์ 2 ชุด
-
-ก่อนเริ่ม ตรวจว่าปลายทางยังไม่มีไฟล์ชื่อเดียวกันเพื่อไม่ให้เขียนทับงานเดิม ถ้าทำ students ไปแล้วในขั้น 4 ให้เก็บไฟล์ students เดิมไว้และก๊อปเฉพาะ 4 บรรทัดของ courses ด้านล่าง จาก terminal ที่โฟลเดอร์โปรเจกต์ ใช้ PowerShell:
+1. ตรวจว่าไม่มีไฟล์ `course-*` อยู่แล้ว จากนั้นก๊อปต้นแบบ:
 
 ```powershell
-Copy-Item src/routes/sample-route.js src/routes/student-route.js
-Copy-Item src/services/example-service.js src/services/student-service.js
-Copy-Item src/services/example-model-binding.js src/services/student-binding.js
-Copy-Item src/schemas/sample-zod-schema.js src/schemas/student-schema.js
-
 Copy-Item src/routes/sample-route.js src/routes/course-route.js
 Copy-Item src/services/example-service.js src/services/course-service.js
 Copy-Item src/services/example-model-binding.js src/services/course-binding.js
 Copy-Item src/schemas/sample-zod-schema.js src/schemas/course-schema.js
 ```
 
-นี่คือการก๊อปไฟล์ **example ของเรา** ไปตั้งชื่อใหม่ โค้ดข้างในยังเป็น products จึงต้องแก้ต่อด้านล่าง ไม่ใช่ว่าก๊อปเสร็จแล้วใช้งานได้ทันที
+2. ใน `course-binding.js` เปลี่ยนเป็น `return { model: db.courses };` โดยใช้ชื่อ model ที่ pull ได้จริง
+3. ใน `course-service.js` เปลี่ยน import binding จาก `./example-model-binding.js` เป็น `./course-binding.js` แล้วแก้ query และ fields ให้ตรงตาราง courses
+4. ใน `course-schema.js` แก้ validation ของ courses; ถ้ามี `:id` ให้สร้าง `idParamsSchema` ในไฟล์นี้ตามชนิด ID ของ courses
+5. ใน `course-route.js` เปลี่ยน import service เป็น `../services/course-service.js` และ schema เป็น `../schemas/course-schema.js` หากใช้ ID schema ของ courses ให้ลบ import ID จาก `common-schema.js` แล้วเพิ่ม `idParamsSchema` ใน import จาก `course-schema.js` ดูตัวอย่างการเปลี่ยน import แบบเดียวกันในขั้น 6
+6. เพิ่ม `import courseRoute from './routes/course-route.js';` ที่ต้น [ไฟล์ app](src/app-for-6812346789.js#L1) และเพิ่ม `app.use('/api/courses', courseRoute);` ก่อน `notFound` และ `errorHandler` โดยเก็บบรรทัด `/api/students` ไว้
 
-#### B2. แยก binding ของแต่ละตาราง
-
-เปิด `student-binding.js` แล้วกำหนด:
-
-```js
-export function getExampleModels(db) {
-  return { model: db.students };
-}
-```
-
-เปิด `course-binding.js` แล้วกำหนด:
-
-```js
-export function getExampleModels(db) {
-  return { model: db.courses };
-}
-```
-
-ชื่อ `students` และ `courses` เป็นเพียงตัวอย่าง ต้องตรง Prisma Client ที่ได้หลัง db pull ถ้าแต่ละตารางมี relation และโจทย์ให้ใช้ ต้องกำหนด relation/model และแก้ service เพิ่มตาม schema จริง
-
-#### B3. เปลี่ยน import ให้แต่ละชุดชี้ไฟล์ของตัวเอง
-
-เปิด `student-route.js` แก้ 2 import นี้:
-
-```js
-import * as service from '../services/student-service.js';
-// import { ... } จาก '../schemas/student-schema.js'
-```
-
-บรรทัด schema เดิมเป็น import หลายบรรทัด ให้เปลี่ยน **path หลัง `from`** จาก `../schemas/sample-zod-schema.js` เป็น `../schemas/student-schema.js` ส่วนชื่อ `createRecordSchema`, `updateRecordSchema`, `listRecordsQuerySchema` ใช้ชื่อเดิมได้เพราะอยู่คนละโมดูล
-
-เปิด `student-service.js` แล้วเปลี่ยน import binding เป็น:
-
-```js
-import { getExampleModels } from './student-binding.js';
-```
-
-ทำแบบเดียวกันสำหรับ course:
-
-- `course-route.js`: import service จาก `../services/course-service.js` และ schema จาก `../schemas/course-schema.js`
-- `course-service.js`: import binding จาก `./course-binding.js`
-
-#### B4. แก้ field และ endpoint ของแต่ละตาราง
-
-1. ใน `student-schema.js` และ `student-service.js` แก้ตามขั้น 5 และ 7 ของคู่มือ students ด้านบน: ใช้ fields ของ students และลบเงื่อนไข brand/SKU ที่ไม่เกี่ยว โค้ด service ขั้น 7 import `./student-binding.js` อยู่แล้ว
-2. ใน `course-schema.js` และ `course-service.js` แก้ field ของ courses ตาม schema และโจทย์ เช่น ถ้าตารางมี `id` กับ `title` ก็ใช้ `title` ใน query/where/select ไม่ใช่ `name` จาก students
-3. ใน route ของแต่ละตาราง ลบ method ที่โจทย์ไม่ได้สั่ง ตรวจว่าชื่อฟังก์ชันที่ route เรียกมีอยู่ใน service ของตารางนั้น
-4. ทำตามขั้น 6 เพื่อให้ `student-route.js` import `idParamsSchema` จาก `student-schema.js` ส่วน `course-route.js` ให้ตรวจชนิด ID ของ courses และสร้าง `idParamsSchema` ใน `course-schema.js` พร้อมแก้ import ใน course route แบบเดียวกัน ชื่อ export ซ้ำกันได้เพราะอยู่คนละไฟล์ อย่าแก้ `idParamsSchema` ส่วนกลางตัวเดียวแล้วคิดว่าจะใช้ได้ทั้งสองชนิด
-
-#### B5. นำ router ทั้งสองไปต่อใน app
-
-เปิด [app-for-6812346789.js](src/app-for-6812346789.js#L1) เพิ่ม imports ที่ด้านบน:
-
-```js
-import studentRoute from './routes/student-route.js';
-import courseRoute from './routes/course-route.js';
-```
-
-เปลี่ยนบรรทัด `app.use('/api/products', sampleRoute)` เป็นสองบรรทัดนี้ **ก่อน** `app.use(notFound)` และ `app.use(errorHandler)`:
-
-```js
-app.use('/api/students', studentRoute);
-app.use('/api/courses', courseRoute);
-```
-
-ถ้าไม่ใช้ `sampleRoute` อีก ให้ลบ import `sampleRoute` จากด้านบนด้วย จากนั้นลองเรียกทั้งสอง URL และทดสอบ validation/response ของแต่ละตารางแยกกัน
-
-> ข้อสำคัญ: `relatedModel` ใน binding เดิมหมายถึงตารางที่เกี่ยวข้องกับ model หลัก **ไม่ใช่** ตัวตั้ง router ตัวที่สอง การทำสองตารางให้ใช้ service/binding แยกกัน หรือออกแบบแยก model อย่างชัดเจน ไม่เปลี่ยน binding กลางไปมาเพราะทั้งสอง route จะชี้ตารางเดียวกัน
+แต่ละชุดต้องแก้ fields, validation และ routes เอง; อย่าใช้ binding เดียวเปลี่ยนไปมาเพราะทั้งสอง route จะชี้ตารางเดียวกัน ไฟล์กลางเช่น validate และ apiResponse ใช้ร่วมกันได้
 
 ## ตัวอย่างเพิ่มเติม
 
